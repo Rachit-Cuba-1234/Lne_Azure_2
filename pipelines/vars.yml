@@ -1,0 +1,12 @@
+# Shared settings for all pipelines. Change "prefix" ONLY if Azure says a name is already taken
+# (then also change it in terraform/providers.tf and k8s/apps/*.yaml image names).
+variables:
+  serviceConnection: azure-sc          # Azure Resource Manager service connection name (created in UI)
+  prefix: lnerb0512
+  location: centralindia
+  resourceGroup: lnerb0512-rg
+  aksName: lnerb0512-aks
+  acrName: lnerb0512acr
+  keyVaultName: lnerb0512-kv
+  tfStateRg: lnerb0512-tfstate-rg
+  tfStateAccount: lnerb0512tfstate

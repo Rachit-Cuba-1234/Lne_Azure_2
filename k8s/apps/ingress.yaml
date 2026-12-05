@@ -1,0 +1,17 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: apps
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /emp          # Employee app frontend (calls backend on ACI privately via /emp/api)
+            pathType: Prefix
+            backend:
+              service: { name: employee-frontend, port: { number: 80 } }
+          - path: /to-do        # Todo List app
+            pathType: Prefix
+            backend:
+              service: { name: todo-app, port: { number: 80 } }

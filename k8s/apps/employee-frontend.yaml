@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: employee-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: employee-frontend }
+  template:
+    metadata:
+      labels: { app: employee-frontend }
+    spec:
+      containers:
+        - name: frontend
+          image: lnerb0512acr.azurecr.io/employee-frontend:latest
+          imagePullPolicy: Always
+          ports: [{ containerPort: 80 }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: 80 }
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: employee-frontend
+spec:
+  selector: { app: employee-frontend }
+  ports: [{ port: 80, targetPort: 80 }]

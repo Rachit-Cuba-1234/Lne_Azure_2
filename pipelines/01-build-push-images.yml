@@ -1,0 +1,40 @@
+# Q1 - Dockerize the 3 apps and push the images to Azure Container Registry
+trigger:
+  branches: { include: [main] }
+  paths: { include: [apps/*] }
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - template: vars.yml
+
+jobs:
+  - job: build
+    strategy:
+      matrix:
+        employee_frontend: { image: employee-frontend, context: apps/employee-frontend }
+        employee_backend:  { image: employee-backend,  context: apps/employee-backend }
+        todo_app:          { image: todo-app,          context: apps/todo-app }
+    steps:
+      - task: AzureCLI@2
+        displayName: Build and push $(image)
+        inputs:
+          azureSubscription: $(serviceConnection)
+          scriptType: pscore
+          scriptLocation: inlineScript
+          inlineScript: |
+            $ErrorActionPreference = 'Stop'
+            az acr login -n $(acrName)
+            $repo = "$(acrName).azurecr.io/$(image)"
+            docker build -t "${repo}:$(Build.BuildId)" -t "${repo}:latest" "$(context)"
+            if ($LASTEXITCODE) { exit 1 }
+            docker push "${repo}:$(Build.BuildId)"; docker push "${repo}:latest"
+            if ($LASTEXITCODE) { exit 1 }
+            # Backend runs on ACI: restart it so it pulls the new :latest image (once it runs the real image)
+            if ("$(image)" -eq "employee-backend") {
+              $img = az container show -g $(resourceGroup) -n $(prefix)-aci --query "containers[0].image" -o tsv 2>$null
+              if ($img -like "*employee-backend*") { az container restart -g $(resourceGroup) -n $(prefix)-aci -o none }
+              else { Write-Host "ACI still has the placeholder image -> run pipeline 02 again to deploy the backend." }
+              $global:LASTEXITCODE = 0
+            }

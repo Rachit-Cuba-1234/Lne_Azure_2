@@ -1,0 +1,46 @@
+# Q4/Q5 - GitOps deployment with Flux.
+# Employee frontend + Todo List run on AKS; the Employee backend runs on ACI (see terraform/compute.tf).
+# 1. Installs Flux (AKS extension) and points it at ./k8s/apps in this GitHub repo.
+#    From then on Flux keeps the cluster in sync with git: change a manifest, push, Flux applies it.
+# 2. Restarts the deployments so they pick up the newest :latest images.
+trigger:
+  branches: { include: [main] }
+  paths: { include: [k8s/*] }
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - template: vars.yml
+
+steps:
+  - task: AzureCLI@2
+    displayName: Configure Flux GitOps
+    inputs:
+      azureSubscription: $(serviceConnection)
+      scriptType: pscore
+      scriptLocation: inlineScript
+      inlineScript: |
+        $ErrorActionPreference = 'Stop'
+        az provider register -n Microsoft.KubernetesConfiguration --wait
+        az extension add -n k8s-configuration --upgrade -y
+        az extension add -n k8s-extension --upgrade -y
+
+        # --- 1. Flux configuration (GitRepository + Kustomization) ---
+        $repoUrl = "$(Build.Repository.Uri)"
+        $exists = az k8s-configuration flux list -g $(resourceGroup) -c $(aksName) -t managedClusters --query "[?name=='apps'].name" -o tsv
+        if (-not $exists) {
+          az k8s-configuration flux create -g $(resourceGroup) -c $(aksName) -t managedClusters `
+            -n apps --namespace flux-system --scope cluster `
+            -u $repoUrl --branch main --interval 1m `
+            --kustomization name=apps path=./k8s/apps prune=true sync_interval=1m
+        } else {
+          az k8s-configuration flux update -g $(resourceGroup) -c $(aksName) -t managedClusters -n apps -u $repoUrl --branch main
+        }
+        if ($LASTEXITCODE) { exit 1 }
+
+        # --- 2. Wait for Flux sync and roll out latest images ---
+        Start-Sleep -Seconds 60
+        $cmd = 'kubectl -n apps rollout restart deployment && kubectl -n apps rollout status deployment --timeout=5m; ' +
+               'kubectl get pods,svc,ingress -n apps; kubectl get svc -n ingress-nginx'
+        az aks command invoke -g $(resourceGroup) -n $(aksName) --command $cmd
